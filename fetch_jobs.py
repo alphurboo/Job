@@ -56,11 +56,10 @@ def main():
             "radius_km": 50,
             "hours_old": 24,
             "results_per_keyword": 25,
-            "keywords": ["Sales Manager"]
+            "keywords": ["Sales Manager", "HVAC Sales", "E-Commerce Operations", "Pharmaceutical Sales Representative"]
         }
 
     location = cfg.get("location", "Toronto, ON")
-    # JobSpy distance 單位為 miles，50 km 約 31 miles
     distance_miles = max(1, round(cfg.get("radius_km", 50) * 0.621371))
     hours_old = cfg.get("hours_old", 24)
     results_wanted = cfg.get("results_per_keyword", 25)
@@ -69,7 +68,6 @@ def main():
     now_toronto = datetime.now(TORONTO_TZ)
     cutoff_dt = now_toronto - timedelta(days=RETENTION_DAYS)
 
-    # 載入並清理超過 14 日嘅未處理池職位
     existing_jobs = load_existing_jobs()
     kept_jobs = []
     seen_urls = set()
@@ -156,6 +154,7 @@ def main():
         "updated_at": now_toronto.strftime("%Y-%m-%d %H:%M:%S"),
         "total_count": len(final_jobs),
         "new_added": len(new_jobs),
+        "keywords_used": keywords,
         "jobs": final_jobs
     }
 
