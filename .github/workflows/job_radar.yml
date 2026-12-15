@@ -2,7 +2,6 @@ name: GTA Job Radar Auto Fetch
 
 on:
   schedule:
-    # 每 12 小時執行一次 (UTC 01:00 與 13:00，即多倫多朝早 8:00 與晚上 8:00 EST)
     - cron: '0 1,13 * * *'
   workflow_dispatch:
 
@@ -23,7 +22,8 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          pip install -U python-jobspy pandas
+          pip install --upgrade pip
+          pip install python-jobspy pandas requests beautifulsoup4
 
       - name: Run Job Scraper
         run: |
@@ -33,6 +33,7 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main || true
           git add jobs.json
           git diff-index --quiet HEAD || git commit -m "Auto-update GTA jobs"
           git push
