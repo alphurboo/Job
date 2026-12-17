@@ -109,6 +109,16 @@
 
   <!-- ================= VIEW 1: 待處理新工池 ================= -->
   <section id="viewInbox">
+    <!-- 🆕 新增：一鍵匯出給 Gemini Screen & 一鍵清空全部新工 -->
+    <div class="grid grid-cols-2 gap-2 mb-2.5">
+      <button onclick="exportForGemini()" class="py-2.5 px-3 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/50 text-indigo-300 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow">
+        🤖 匯出給 Gemini (<span id="exportGeminiCount">0</span>)
+      </button>
+      <button onclick="clearAllInboxJobs()" class="py-2.5 px-3 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5">
+        🗑️ 一鍵清空全部新工
+      </button>
+    </div>
+
     <!-- 🔎 Title 搜尋與雜訊批次清理工具列 -->
     <div class="card rounded-2xl p-3 mb-2.5">
       <div class="flex gap-1.5 mb-2">
@@ -314,6 +324,84 @@
     return null;
   }
 
+  // --- 新增功能 1：一鍵清空所有待處理新工 ---
+  function clearAllInboxJobs() {
+    const inboxJobs = remoteJobs.filter(j => !trackedJobs[j.id] && !ignoredIds.includes(j.id));
+    if (inboxJobs.length === 0) {
+      showToast('目前無待處理新工需要清空');
+      return;
+    }
+    if (!confirm('確定要一次過放棄（隱藏）目前全部 ' + inboxJobs.length + ' 份待處理新工嗎？\n（「已報追蹤」頁面嘅永久紀錄不會受影響）')) {
+      return;
+    }
+    inboxJobs.forEach(j => {
+      if (!ignoredIds.includes(j.id)) ignoredIds.push(j.id);
+    });
+    saveLocalState();
+    renderInbox();
+    showToast('🗑️ 已清空全部 ' + inboxJobs.length + ' 份新工！');
+  }
+
+  // --- 新增功能 2：匯出「待處理新工 (含完整 JD，排除已放棄/已報)」給 Gemini Screen ---
+  async function exportForGemini() {
+    const inboxJobs = remoteJobs.filter(j => !trackedJobs[j.id] && !ignoredIds.includes(j.id));
+    if (inboxJobs.length === 0) {
+      showToast('目前無待處理新工可以匯出');
+      return;
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const fileName = 'gemini_screen_jobs_' + today + '.json';
+
+    const payload = {
+      exported_at: new Date().toISOString(),
+      total_pending_jobs: inboxJobs.length,
+      note: '僅包含待處理新工（已排除所有「已放棄」及「已報追蹤」職位），含完整 JD 內文',
+      jobs: inboxJobs.map(j => ({
+        id: j.id,
+        title: j.title,
+        company: j.company,
+        location: j.location,
+        site: j.site,
+        keyword: j.keyword,
+        salary: j.salary || '',
+        date_posted: j.date_posted,
+        url: j.url,
+        description: j.description || ''
+      }))
+    };
+
+    const jsonStr = JSON.stringify(payload, null, 2);
+
+    // 優先使用手機原生分享選單（方便存檔或直接分享給 Gemini App）
+    if (navigator.share) {
+      try {
+        const file = new File([jsonStr], fileName, { type: 'application/json' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: 'GTA Job Radar - 待篩選新工 (' + inboxJobs.length + ' 份)',
+            files: [file]
+          });
+          showToast('🤖 已匯出 ' + inboxJobs.length + ' 份職位！');
+          return;
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+      }
+    }
+
+    // 桌面或後備：直接觸發 JSON 檔案下載
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 150);
+    showToast('🤖 已下載 ' + inboxJobs.length + ' 份職位 JSON！');
+  }
+
   // --- Title 搜尋與雜訊過濾邏輯 ---
   function renderNoiseDisplay() {
     document.getElementById('noiseWordsDisplay').textContent = noiseWords.join(', ');
@@ -384,7 +472,7 @@
     showToast('🗑️ 已一次過放棄 ' + targets.length + ' 份職位！');
   }
 
-  // --- 關鍵字增刪管理面板 (安全無引號拼接) ---
+  // --- 關鍵字增刪管理面板 ---
   function toggleKeywordPanel() {
     const panel = document.getElementById('keywordManagerPanel');
     panel.classList.toggle('hidden');
@@ -557,6 +645,7 @@
   function updateCounts() {
     const inboxJobs = remoteJobs.filter(j => !trackedJobs[j.id] && !ignoredIds.includes(j.id));
     document.getElementById('inboxCount').textContent = inboxJobs.length;
+    document.getElementById('exportGeminiCount').textContent = inboxJobs.length;
     document.getElementById('ignoredCount').textContent = remoteJobs.filter(j => ignoredIds.includes(j.id)).length;
     document.getElementById('trackingCount').textContent = Object.keys(trackedJobs).length;
 
